@@ -3,7 +3,7 @@ import re
 import json
 import random
 from .splitters import split_into_sentences
-from .chain import Chain, BEGIN
+from .chain import Chain, BEGIN, is_begin
 from unidecode import unidecode
 
 DEFAULT_MAX_OVERLAP_RATIO = 0.7
@@ -222,7 +222,7 @@ class Text:
         else:
             prefix = list(init_state)
             for word in prefix:
-                if word == BEGIN:
+                if is_begin(word):
                     prefix = prefix[1:]
                 else:
                     break
@@ -312,7 +312,7 @@ class Text:
             key
             for key in self.chain.model.keys()
             # check for starting with begin as well ordered lists
-            if tuple(filter(lambda x: x != BEGIN, key))[:word_count] == split
+            if tuple(filter(lambda x: not is_begin(x), key))[:word_count] == split
         ]
 
     @classmethod
