@@ -192,6 +192,59 @@ class Text:
                 return False
         return True
 
+    def _observation_tokens(self, observations):
+        """
+        Normalize a likelihood query: sentence strings are split into tokens
+        (so ``"the ? cat"`` becomes ``["the", "?", "cat"]``); token
+        sequences and position mappings are passed through unchanged.
+        """
+        if isinstance(observations, str):
+            return self.word_split(observations.strip())
+        return observations
+
+    def likelihood(
+        self, observations, include_end=True, wildcards=None, init_state=None
+    ):
+        """
+        Total probability of partially-observed `observations` under this
+        model's chain.
+
+        `observations` may be a token sequence with ``None`` marking unknown
+        positions (or a ``{position: word}`` mapping), or a sentence string
+        split with :meth:`word_split`; in a string query the placeholder
+        tokens ``?``, ``*`` and ``_`` denote unknown positions.
+
+        See :meth:`markovify.Chain.likelihood` for the full semantics,
+        numerical guarantees, and the ``include_end`` option.
+        """
+        return self.chain.likelihood(
+            self._observation_tokens(observations),
+            include_end=include_end,
+            wildcards=wildcards,
+            init_state=init_state,
+        )
+
+    def log_likelihood(
+        self, observations, include_end=True, wildcards=None, init_state=None
+    ):
+        """
+        Log-domain version of :meth:`likelihood`. Returns ``float("-inf")``
+        for observations that are impossible under the trained chain.
+        """
+        return self.chain.log_likelihood(
+            self._observation_tokens(observations),
+            include_end=include_end,
+            wildcards=wildcards,
+            init_state=init_state,
+        )
+
+    # Descriptive aliases mirroring the Chain API.
+    partial_likelihood = likelihood
+    partial_log_likelihood = log_likelihood
+    probability = likelihood
+    log_probability = log_likelihood
+    score = log_likelihood
+
     def make_sentence(self, init_state=None, **kwargs):
         """
         Attempts `tries` (default: 10) times to generate a valid sentence,

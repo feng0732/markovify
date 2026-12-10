@@ -117,6 +117,32 @@ text_model.compile(inplace = True)
 Currently, compiled models may not be combined with other models using `markovify.combine(...)`.
 If you wish to combine models, do that first and then compile the result.
 
+### Partial-observation likelihood
+
+Given observations at only some positions of a sequence that the chain could generate, `Chain.likelihood` (and the log-domain `Chain.log_likelihood`) computes the total probability of those observations under the trained chain. Every unknown position is marginalized over all chain-compatible completions via a log-space forward algorithm with stable log-sum-exp merging.
+
+Observations are an ordered token sequence — the same kind of list returned by `chain.walk()` — with `None` marking unknown positions. The score follows the chain's own alignment (the initial `state_size` `BEGIN` tokens pad the start of the run, and the terminal `END` transition is included by default):
+
+```python
+corpus = [["The", "cat", "sat."], ["The", "dog", "ran."]]
+chain = markovify.Chain(corpus, state_size=1)
+
+# Position 1 is unknown; the "cat" and "dog" completions are both summed,
+# but only the "cat" path can be followed by the observed "sat.".
+chain.likelihood(["The", None, "sat."])    # 0.5
+chain.log_likelihood(["The", None, "sat."]) # math.log(0.5)
+```
+
+A `{position: token}` mapping (omitted positions unknown; integer or decimal-string keys) and text patterns passed to `Text.likelihood` / `Text.log_likelihood` are also accepted; in a string pattern the placeholder tokens `?`, `*` and `_` denote unknown positions, and the text is tokenized with the model's own `word_split`:
+
+```python
+text_model = markovify.Text("The cat sat. The dog ran.", state_size=2)
+text_model.likelihood("The ? sat.")             # 0.5: only the cat path fits
+text_model.likelihood({0: "The", 2: "sat."})    # the same query as a mapping
+```
+
+By default the terminal `END` transition is included, so the score is the probability of a complete run of exactly the observed length. Pass `include_end=False` to score only the fixed-length word prefix. Observations that no path of the trained chain can produce return `0.0` from `likelihood` and `float("-inf")` from `log_likelihood` — impossibility is never confused with numerical underflow; a thousand-step positive-probability path still yields a finite log-likelihood even when its raw probability rounds to zero. Compiled and uncompiled chains (including JSON round-trips) return identical results. Convenience aliases `partial_likelihood`, `partial_log_likelihood`, `probability`, `log_probability`, and the module-level functions `markovify.likelihood(chain, observations)` / `markovify.log_likelihood(chain, observations)` are provided.
+
 ### Working with messy texts
 
 Starting with `v0.7.2`, `markovify.Text` accepts two additional parameters: `well_formed` and `reject_reg`.
