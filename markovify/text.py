@@ -240,6 +240,50 @@ class Text:
                 return self.word_join(words)
         return None
 
+    def make_sentence_with_length(self, length, init_state=None, **kwargs):
+        """
+        Generate a sentence containing exactly `length` words, sampling
+        directly from the model's runs conditioned on that length rather
+        than drawing random runs and discarding the wrong-sized ones.
+
+        The returned sentence obeys the same output filters as
+        `make_sentence` (novelty checks, etc.; pass `test_output=False` to
+        disable them). If a length-matching run exists but every attempt
+        is rejected by a filter, returns None after `tries` attempts.
+
+        Raises `markovify.UnreachableLengthError` if the chain has no run
+        of exactly `length` words from `init_state` at all.
+        """
+        tries = kwargs.get("tries", DEFAULT_TRIES)
+        mor = kwargs.get("max_overlap_ratio", DEFAULT_MAX_OVERLAP_RATIO)
+        mot = kwargs.get("max_overlap_total", DEFAULT_MAX_OVERLAP_TOTAL)
+        test_output = kwargs.get("test_output", True)
+
+        if init_state is None:
+            prefix = []
+        else:
+            prefix = list(init_state)
+            for word in prefix:
+                if word == BEGIN:
+                    prefix = prefix[1:]
+                else:
+                    break
+
+        # The prefix words (from a non-BEGIN init_state) count toward the
+        # sentence length, so the chain itself only needs to emit the rest.
+        # `walk_with_length` raises UnreachableLengthError up front, before
+        # any output filter gets a chance to reject a draw.
+        target_length = length - len(prefix)
+
+        for _ in range(tries):
+            words = prefix + self.chain.walk_with_length(target_length, init_state)
+            if test_output and hasattr(self, "rejoined_text"):
+                if self.test_sentence_output(words, mor, mot):
+                    return self.word_join(words)
+            else:
+                return self.word_join(words)
+        return None
+
     def make_short_sentence(self, max_chars, min_chars=0, **kwargs):
         """
         Tries making a sentence of no more than `max_chars` characters and optionally

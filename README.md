@@ -117,6 +117,45 @@ text_model.compile(inplace = True)
 Currently, compiled models may not be combined with other models using `markovify.combine(...)`.
 If you wish to combine models, do that first and then compile the result.
 
+### Generating sentences of an exact length
+
+By default, `make_sentence` runs the chain until it reaches its `END` state, so the sentence length is random. To draw a sentence containing exactly *n* words, use `make_sentence_with_length`:
+
+```python
+# Always returns a sentence of exactly 10 words, or None if output
+# filters rejected every attempt.
+print(text_model.make_sentence_with_length(10, test_output=False))
+```
+
+This is not rejection sampling: the chain is sampled directly from the
+distribution of complete runs conditioned on the requested length, so each
+terminating path keeps its original probability under the trained model,
+and lengths that are reachable only through extremely rare paths are
+produced on the first call instead of being missed inside a retry budget.
+If no run of that length exists, the call fails deterministically — without
+looping — by raising `markovify.UnreachableLengthError`:
+
+```python
+try:
+    text_model.make_sentence_with_length(400)
+except markovify.UnreachableLengthError as err:
+    print(err)  # No chain path of length 400 exists
+```
+
+The same capability is available on the underlying chain via
+`chain.walk_with_length(n)` (a list) and `chain.gen_with_length(n)`
+(a lazy generator). Compiled and uncompiled chains follow the same
+length-conditioned distribution.
+
+Conditioning uses a dynamic-programming table that grows to the largest
+length requested and is cached on the chain, so repeated draws at a given
+length only pay the sampling cost. The table's build time and memory are
+proportional to the requested length times the number of chain states;
+call `chain.clear_length_cache()` to release it after an unusually long
+request. Runs stay exact where the underlying path counts permit, and
+switch to precision-preserving scaled arithmetic for very long lengths
+rather than overflowing.
+
 ### Working with messy texts
 
 Starting with `v0.7.2`, `markovify.Text` accepts two additional parameters: `well_formed` and `reject_reg`.
