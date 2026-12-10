@@ -117,6 +117,20 @@ text_model.compile(inplace = True)
 Currently, compiled models may not be combined with other models using `markovify.combine(...)`.
 If you wish to combine models, do that first and then compile the result.
 
+### Expectation statistics
+
+Before generating any text, you can ask a chain exactly what to expect from a run, without sampling:
+
+```python
+stats = text_model.chain.expected_statistics()
+stats["termination_probability"]  # probability a run eventually ends
+stats["expected_length"]          # expected number of words emitted
+stats["expected_word_counts"]     # dict: word -> expected occurrences per run
+stats["expected_state_visits"]    # dict: state -> expected visits per run
+```
+
+If the chain contains branches that may never terminate, finite and infinite expectations are distinguished: entries that would be infinite are `math.inf` (and `expected_length` is `math.inf` whenever a run has a positive probability of never ending), while the terminable parts still get exact values. The computation itself always finishes. Statistics are identical whether or not the model has been compiled.
+
 ### Working with messy texts
 
 Starting with `v0.7.2`, `markovify.Text` accepts two additional parameters: `well_formed` and `reject_reg`.
